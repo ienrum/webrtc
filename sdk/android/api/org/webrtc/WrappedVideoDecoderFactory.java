@@ -42,7 +42,8 @@ public class WrappedVideoDecoderFactory implements VideoDecoderFactory {
             softwareDecoder = this.platformSoftwareVideoDecoderFactory.createDecoder(codecType);
         }
 
-        if(hardwareDecoder != null && disableSurfaceTextureFrame(hardwareDecoder.getImplementationName())) {
+        if(hardwareDecoder != null
+                && disableSurfaceTextureFrame(codecType.name, hardwareDecoder.getImplementationName())) {
             hardwareDecoder.release();
             hardwareDecoder = this.hardwareVideoDecoderFactoryWithoutEglContext.createDecoder(codecType);
         }
@@ -54,8 +55,17 @@ public class WrappedVideoDecoderFactory implements VideoDecoderFactory {
         }
     }
 
-    private boolean disableSurfaceTextureFrame(String name) {
+    private boolean disableSurfaceTextureFrame(String codecName, String name) {
         if (name.startsWith("OMX.qcom.") || name.startsWith("OMX.hisi.")) {
+            return true;
+        }
+        // Qualcomm Codec2 AVC decoders size their output buffer pool from the
+        // stream SPS. Streams that declare a large DPB (e.g. Apple VideoToolbox
+        // senders emitting max_num_ref_frames=15) leave the codec with almost no
+        // free output slots in surface mode, capping decode throughput far below
+        // the incoming frame rate while the same bitstream decodes at full rate
+        // in byte-buffer mode. See the PR description for device measurements.
+        if ("H264".equals(codecName) && name.startsWith("c2.qti.")) {
             return true;
         }
         return false;
